@@ -18,6 +18,7 @@ void forEachOption(ConfigType& c, const Fn& fn)
     fn(u"Discogs/MatchDuration"_s, c.matchDuration);
     fn(u"Discogs/MatchNumber"_s, c.matchNumber);
     fn(u"Discogs/SkipVideo"_s, c.skipVideo);
+    fn(u"Discogs/SplitSubTracks"_s, c.splitSubTracks);
     fn(u"Discogs/AutoSearch"_s, c.autoSearch);
     fn(u"Discogs/SaveAlbumArt"_s, c.saveAlbumArt);
     fn(u"Discogs/AlbumArtAll"_s, c.albumArtAll);

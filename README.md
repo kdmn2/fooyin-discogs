@@ -13,8 +13,10 @@ It shares no code with foo_discogger.
   release to see all its versions, filter by title, year, format, label, catalogue number or country, or paste
   a release ID or discogs.com URL.
 - **Match tracks to files** by title, duration and track/disc number. Move files up or down, or leave one out.
-  Handles vinyl sides (A1, B2…), multi-disc numbering (1-05, CD2-3), headings, index tracks and sub-tracks, and
-  can skip video tracks.
+  Handles vinyl sides (A1, B2…), multi-disc numbering (1-05, CD2-3), headings and index tracks. Video discs
+  (DVD, Blu-ray) are skipped by default. A track made of named parts (e.g. "3a, 3b" or "1.1, 1.2", as in
+  prog suites or classical works) counts as one track, with the part names in `%<track_subtrack_titles>%`.
+  An option treats each part as its own file instead.
 - **Preview before writing:** each tag shows its current and new value, per file. Untick any tag you don't
   want to change.
 - **Editable tag mappings:** each tag has a format string and an action. *Write* fills only empty tags,
@@ -30,6 +32,7 @@ It shares no code with foo_discogger.
   folder, or embeds the cover in the files.
 - **Update tags from stored release:** retags files that already carry `DISCOGS_RELEASE_ID` without searching.
 - **Open release / master / artist page** in the browser.
+- **DATE** falls back to the master release year when Discogs doesn't know the year of a particular pressing.
 - **Name options:** use the artist name variation printed on the release, move "The" to the end, strip
   Discogs' "(2)" suffixes, pad track numbers, number tracks per disc.
 - Respects the Discogs rate limit, caches responses in memory and uses fooyin's proxy settings.

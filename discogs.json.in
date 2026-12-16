@@ -1,6 +1,6 @@
 {
   "Name": "Discogs Tagger",
-  "Version": "0.1.0",
+  "Version": "0.2.0",
   "Author": "fooyin-discogs",
   "Copyright": "GPL-3.0-or-later",
   "License": ["GNU General Public License v3 or later."],

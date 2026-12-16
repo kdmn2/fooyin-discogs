@@ -16,7 +16,7 @@ constexpr auto CacheKiB   = 16 * 1024;
 constexpr auto MaxRetries = 3;
 constexpr auto TimeoutMs  = 30000;
 // Discogs asks every client to identify itself
-constexpr auto UserAgent = "fooyin-discogs/0.1";
+constexpr auto UserAgent = "fooyin-discogs/0.2";
 
 bool sameOrigin(const QUrl& a, const QUrl& b)
 {

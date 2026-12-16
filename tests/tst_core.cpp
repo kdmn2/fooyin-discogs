@@ -64,6 +64,38 @@ private Q_SLOTS:
         QCOMPARE(r.tracks[2].numberOnDisc, 1);
     }
 
+    void subTracks()
+    {
+        const QJsonObject json = QJsonDocument::fromJson(SuiteRelease).object();
+        const Release r        = parseRelease(json);
+        QCOMPARE(r.tracks.size(), 3);
+        QCOMPARE(r.tracks[0].position, u"1"_s);
+        QCOMPARE(r.tracks[0].title, u"Close To The Edge"_s);
+        QCOMPARE(r.tracks[0].durationSecs, 1130);
+        QCOMPARE(r.tracks[0].subTitles, (QStringList{u"The Solid Time Of Change"_s, u"Total Mass Retain"_s}));
+        QVERIFY(r.tracks[0].heading.isEmpty());
+        QCOMPARE(r.tracks[1].title, u"And You And I"_s);
+        QCOMPARE(r.tracks[1].position, u"2"_s);
+        QVERIFY(r.tracks[2].heading.isEmpty());
+        QCOMPARE(r.tracks[2].numberOnDisc, 3);
+
+        const Release split = parseRelease(json, {.splitSubTracks = true});
+        QCOMPARE(split.tracks.size(), 5);
+        QCOMPARE(split.tracks[2].indexTitle, u"And You And I"_s);
+    }
+
+    void videoDiscs()
+    {
+        const QJsonObject json = QJsonDocument::fromJson(BoxRelease).object();
+        const Release audio    = parseRelease(json);
+        QCOMPARE(audio.tracks.size(), 3);
+        QCOMPARE(audio.discCount, 2);
+        const Release all = parseRelease(json, {.skipVideo = false});
+        QCOMPARE(all.discCount, 3);
+        QCOMPARE(all.tracks[4].disc, 3);
+        QCOMPARE(all.tracks[4].numberOnDisc, 2);
+    }
+
     void names()
     {
         const Release r = sample();

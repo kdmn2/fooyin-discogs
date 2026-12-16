@@ -36,7 +36,9 @@ namespace {
 constexpr auto IdRole      = Qt::UserRole;
 constexpr auto KindRole    = Qt::UserRole + 1;
 constexpr auto PerPage     = 100;
-constexpr auto MaxPages    = 5;
+// Prolific artists have thousands of entries; versions of one master rarely pass a few hundred
+constexpr auto MaxArtistPages  = 30;
+constexpr auto MaxVersionPages = 10;
 constexpr qint64 SearchHit = -1;
 
 enum Kind
@@ -69,7 +71,8 @@ QTreeWidgetItem* releaseItem(const QJsonObject& json, Kind kind, const QString& 
                              const QString& format, const QString& label, const QString& catno,
                              const QString& country)
 {
-    auto* item = new QTreeWidgetItem({title, year, format, label, catno, country});
+    // Discogs gives "0" when the year is unknown
+    auto* item = new QTreeWidgetItem({title, year == "0"_L1 ? QString{} : year, format, label, catno, country});
     item->setData(0, IdRole, json.value("id"_L1).toInteger());
     item->setData(0, KindRole, kind);
     item->setToolTip(0, title);
@@ -478,8 +481,13 @@ void TaggerDialog::showArtist(qint64 artistId)
             }
             for(const auto& value : json.value("results"_L1).toArray()) {
                 const QJsonObject r = value.toObject();
+                // Search titles read "Artist - Title"
+                QString title = r.value("title"_L1).toString();
+                if(const auto dash = title.indexOf(" - "_L1); dash > 0) {
+                    title = title.mid(dash + 3);
+                }
                 m_releaseTree->addTopLevelItem(releaseItem(
-                    r, ReleaseItem, r.value("title"_L1).toString(), r.value("year"_L1).toString(),
+                    r, ReleaseItem, title, r.value("year"_L1).toString(),
                     joinArray(r.value("format"_L1)), joinArray(r.value("label"_L1)),
                     r.value("catno"_L1).toString(), r.value("country"_L1).toString()));
             }
@@ -521,12 +529,16 @@ void TaggerDialog::loadArtistReleases(qint64 artistId, int page)
             }
 
             const int pages = json.value("pagination"_L1).toObject().value("pages"_L1).toInt();
-            if(page < std::min(pages, MaxPages)) {
+            if(page < std::min(pages, MaxArtistPages)) {
+                setStatus(tr("Loading releases… (%1 of %2)").arg(page * PerPage).arg(
+                    json.value("pagination"_L1).toObject().value("items"_L1).toInt()));
                 loadArtistReleases(artistId, page + 1);
             }
             else {
-                setStatus(pages > MaxPages ? tr("Showing the first %1 releases.").arg(MaxPages * PerPage)
-                                           : QString{});
+                setStatus(pages > MaxArtistPages
+                              ? tr("Showing the first %1 releases. Search for the title, or enter a release ID.")
+                                    .arg(MaxArtistPages * PerPage)
+                              : QString{});
                 // Narrow to the album if that leaves anything to choose from
                 m_filterEdit->setText(m_albumEdit->text().trimmed());
                 const auto visible = [this] {
@@ -565,15 +577,21 @@ void TaggerDialog::loadVersions(QTreeWidgetItem* master, int page)
                       }
                       for(const auto& value : json.value("versions"_L1).toArray()) {
                           const QJsonObject r = value.toObject();
+                          // "major_formats" holds CD / Vinyl / Cassette, "format" only the details
+                          QString format = joinArray(r.value("major_formats"_L1));
+                          if(const QString details = r.value("format"_L1).toString(); !details.isEmpty()) {
+                              format += (format.isEmpty() ? QString{} : u", "_s) + details;
+                          }
                           master->addChild(releaseItem(
                               r, ReleaseItem, r.value("title"_L1).toString(), r.value("released"_L1).toString(),
-                              r.value("format"_L1).toString(), r.value("label"_L1).toString(),
+                              format, r.value("label"_L1).toString(),
                               r.value("catno"_L1).toString(), r.value("country"_L1).toString()));
                       }
                       const int pages = json.value("pagination"_L1).toObject().value("pages"_L1).toInt();
-                      if(page < std::min(pages, MaxPages)) {
+                      if(page < std::min(pages, MaxVersionPages)) {
                           loadVersions(master, page + 1);
                       }
+                      applyFilter();
                   });
 }
 
@@ -581,18 +599,33 @@ void TaggerDialog::applyFilter()
 {
     const QStringList words = m_filterEdit->text().split(u' ', Qt::SkipEmptyParts);
 
-    const auto matches = [&words](const QTreeWidgetItem* item) {
-        QString text;
+    const auto text = [](const QTreeWidgetItem* item) {
+        QString out;
         for(int column{0}; column < item->columnCount(); ++column) {
-            text += item->text(column) + u' ';
+            out += item->text(column) + u' ';
         }
+        return out;
+    };
+    const auto matches = [&words](const QString& haystack) {
         return std::ranges::all_of(
-            words, [&text](const QString& word) { return text.contains(word, Qt::CaseInsensitive); });
+            words, [&haystack](const QString& word) { return haystack.contains(word, Qt::CaseInsensitive); });
     };
 
     for(int i{0}; i < m_releaseTree->topLevelItemCount(); ++i) {
-        // Versions of a master stay visible: the filter picks the masters and releases
-        m_releaseTree->topLevelItem(i)->setHidden(!matches(m_releaseTree->topLevelItem(i)));
+        auto* item          = m_releaseTree->topLevelItem(i);
+        const QString own   = text(item);
+        bool anyChildShown  = false;
+        // A version matches on its own details together with its master's, e.g. "discovery vinyl japan"
+        for(int c{0}; c < item->childCount(); ++c) {
+            auto* child = item->child(c);
+            if(child->data(0, KindRole).toInt() == Placeholder) {
+                continue;
+            }
+            const bool shown = matches(own + text(child));
+            child->setHidden(!shown);
+            anyChildShown = anyChildShown || shown;
+        }
+        item->setHidden(!matches(own) && !anyChildShown);
     }
 }
 
@@ -632,7 +665,7 @@ void TaggerDialog::loadRelease(qint64 id)
             updateButtons();
             return;
         }
-        gotRelease(parseRelease(json, {.skipVideo = m_config.skipVideo}));
+        gotRelease(parseRelease(json, {.skipVideo = m_config.skipVideo, .splitSubTracks = m_config.splitSubTracks}));
     });
 }
 
@@ -643,8 +676,19 @@ void TaggerDialog::gotRelease(const Release& release)
 
     const NameOptions names{.useAnv = m_config.useAnv, .moveThe = false, .stripSuffix = m_config.stripSuffix};
     QStringList details{QString::number(release.year), release.country};
+    // One entry per label, with all its catalogue numbers
+    QStringList labelNames;
+    QHash<QString, QStringList> catalogue;
     for(const auto& label : release.labels) {
-        details.append(u"%1 %2"_s.arg(label.name, label.catno));
+        if(!labelNames.contains(label.name)) {
+            labelNames.append(label.name);
+        }
+        if(label.catno.compare("none"_L1, Qt::CaseInsensitive) != 0) {
+            catalogue[label.name].append(label.catno);
+        }
+    }
+    for(const QString& name : std::as_const(labelNames)) {
+        details.append(u"%1 %2"_s.arg(name, catalogue.value(name).join(u", "_s)).trimmed());
     }
     for(const auto& format : release.formats) {
         details.append(u"%1 × %2"_s.arg(format.qty).arg(format.name));

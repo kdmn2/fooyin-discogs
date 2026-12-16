@@ -89,7 +89,9 @@ QWidget* SettingsDialog::createGeneralTab()
     layout->addRow(option(tr("Number each disc from 1"), &Config::numberPerDisc, page));
     layout->addRow(option(tr("Match files using duration"), &Config::matchDuration, page));
     layout->addRow(option(tr("Match files using track and disc number"), &Config::matchNumber, page));
-    layout->addRow(option(tr("Skip video tracks"), &Config::skipVideo, page));
+    layout->addRow(option(tr("Skip video tracks (DVD, Blu-ray)"), &Config::skipVideo, page));
+    layout->addRow(option(tr("Tag each part of a multi-part track (e.g. 3a, 3b) as a separate file"),
+                          &Config::splitSubTracks, page));
     layout->addRow(option(tr("Search automatically when the tagger opens"), &Config::autoSearch, page));
     layout->addRow(clear);
     return page;

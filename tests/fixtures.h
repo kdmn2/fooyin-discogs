@@ -21,6 +21,21 @@ inline constexpr auto SampleRelease = R"j({
     {"type_": "track", "position": "C1", "title": "Coda", "duration": "1:30"}
   ]})j";
 
+// Laid out like Yes - Close To The Edge (r11671963) and Steven Wilson - The Raven (r4318160)
+inline constexpr auto SuiteRelease = R"j({"formats":[{"name":"CD","qty":"1"}],"tracklist":[
+    {"type_":"heading","title":"Close To The Edge","duration":"18:50"},
+    {"type_":"track","position":"1.1","title":"The Solid Time Of Change"},
+    {"type_":"track","position":"1.2","title":"Total Mass Retain"},
+    {"type_":"heading","title":"-"},
+    {"type_":"index","title":"And You And I","duration":"10:09","sub_tracks":[
+        {"type_":"track","position":"2a","title":"Cord Of Life"},{"type_":"track","position":"2b","title":"Eclipse"}]},
+    {"type_":"track","position":"3","title":"Siberian Khatru","duration":"8:57"}]})j";
+
+inline constexpr auto BoxRelease = R"j({"formats":[{"name":"CD","qty":"2"},{"name":"DVD","qty":"1"}],"tracklist":[
+    {"type_":"track","position":"CD1-1","title":"a"},{"type_":"track","position":"CD1-2","title":"b"},
+    {"type_":"track","position":"CD2-1","title":"c"},{"type_":"heading","title":"-"},
+    {"type_":"track","position":"DVD-1","title":"a"},{"type_":"track","position":"DVD-Bonus 1","title":"Gallery"}]})j";
+
 inline constexpr auto TwoCdRelease = R"j({"formats":[{"name":"CD","qty":"2"}],"tracklist":[
     {"type_":"track","position":"1-1","title":"a"},{"type_":"track","position":"1-2","title":"b"},
     {"type_":"track","position":"2-1","title":"c"}]})j";

@@ -169,6 +169,7 @@ FieldMap buildFields(const Release& release, const Track& track, const FieldOpti
     f[u"track_title"_s]          = one(track.title);
     f[u"track_heading"_s]        = one(track.heading);
     f[u"track_index_title"_s]    = one(track.indexTitle);
+    f[u"track_subtrack_titles"_s] = track.subTitles;
     f[u"track_duration"_s]
         = track.durationSecs > 0
             ? one(u"%1:%2"_s.arg(track.durationSecs / 60).arg(track.durationSecs % 60, 2, 10, QChar{u'0'}))

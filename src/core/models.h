@@ -46,7 +46,8 @@ struct Track
     QString position;
     QString title;
     QString heading;
-    QString indexTitle; //!< Title of the parent index track, for sub-tracks
+    QString indexTitle;    //!< Title of the parent index track, for sub-tracks kept separate
+    QStringList subTitles; //!< Names of the parts of a track made of several parts
     int durationSecs{0};
     Artists artists;
     Artists credits;
@@ -109,7 +110,9 @@ struct NameOptions
 
 struct TracklistOptions
 {
-    bool skipVideo{false};
+    bool skipVideo{true};
+    //! Make each named part of a track (positions like "3a" or "3.1") a track of its own
+    bool splitSubTracks{false};
 };
 
 [[nodiscard]] Release parseRelease(const QJsonObject& json, const TracklistOptions& options = {});

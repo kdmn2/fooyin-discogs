@@ -20,7 +20,8 @@ struct Config
     // Matching
     bool matchDuration{true};
     bool matchNumber{true};
-    bool skipVideo{false};
+    bool skipVideo{true};
+    bool splitSubTracks{false};
     bool autoSearch{true};
     // Artwork
     bool saveAlbumArt{false};

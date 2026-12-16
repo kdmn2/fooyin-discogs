@@ -19,7 +19,7 @@ Mappings defaultMappings()
         on(u"ARTIST"_s, u"%<artists>%"_s),
         on(u"ALBUM"_s, u"%release_title%"_s),
         on(u"ALBUMARTIST"_s, u"%release_artist%"_s),
-        on(u"DATE"_s, u"%release_year%"_s),
+        on(u"DATE"_s, u"$if2(%release_year%,%master_release_year%)"_s),
         on(u"GENRE"_s, u"%<release_genres>%"_s),
         on(u"STYLE"_s, u"%<release_styles>%"_s),
         on(u"TRACKNUMBER"_s, u"%track_number%"_s),
@@ -51,6 +51,7 @@ Mappings defaultMappings()
         off(u"DISCOGS_RELEASE_NOTES"_s, u"%release_notes%"_s),
         off(u"DISCOGS_TRACK_HEADING"_s, u"%track_heading%"_s),
         off(u"DISCOGS_INDEX_TRACK_TITLE"_s, u"%track_index_title%"_s),
+        off(u"DISCOGS_SUBTRACKS"_s, u"%<track_subtrack_titles>%"_s),
         off(u"VINYLTRACK"_s, u"$if($contains(%release_media%,Vinyl),%track_position%)"_s),
     };
 }
