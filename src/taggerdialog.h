@@ -15,6 +15,7 @@ class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QStackedWidget;
+class QTimer;
 class QTreeWidget;
 class QTreeWidgetItem;
 
@@ -63,6 +64,10 @@ private:
     void loadArtistReleases(qint64 artistId, int page);
     void loadVersions(QTreeWidgetItem* master, int page);
     void applyFilter();
+    //! Queues track counts for the release rows on screen
+    void requestTrackCounts();
+    void fetchNextTrackCount();
+    void resetTrackCounts();
     void next();
 
     // Match page
@@ -102,6 +107,13 @@ private:
     //! Guards replies for a search or release that is no longer wanted
     std::unique_ptr<QObject> m_searchContext;
     std::unique_ptr<QObject> m_artistContext;
+    //! Release rows waiting for a track count; cleared with m_artistContext
+    QList<QTreeWidgetItem*> m_countQueue;
+    bool m_countPending{false};
+    //! Release list pages still loading; counts wait so they don't slow the list down
+    int m_listLoads{0};
+    QTimer* m_countTimer{nullptr};
+    QTimer* m_countRetry{nullptr};
     bool m_loading{false};
     bool m_writing{false};
 

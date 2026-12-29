@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QCache>
+#include <QElapsedTimer>
 #include <QJsonObject>
 #include <QObject>
 #include <QPointer>
@@ -36,6 +37,12 @@ public:
     void setBaseUrl(const QUrl& url);
     void clearCache();
 
+    /*!
+     * Whether a background request for @p path could go out now without delaying anything the user asked for:
+     * it is cached, or nothing else is queued and at least @p reserve requests of the per-minute limit are left.
+     */
+    [[nodiscard]] bool canSpare(const QString& path, int reserve) const;
+
     //! @p handler is not called if @p context is destroyed first
     void get(const QString& path, const QUrlQuery& query, QObject* context, JsonHandler handler);
     //! Image download. The API token is only sent to the API host.
@@ -63,5 +70,8 @@ private:
     QQueue<Request> m_queue;
     QCache<QUrl, QByteArray> m_cache;
     bool m_busy{false};
+    //! Last X-Discogs-Ratelimit-Remaining seen, and when; -1 before the first reply
+    int m_remaining{-1};
+    QElapsedTimer m_remainingAge;
 };
 } // namespace Discogs

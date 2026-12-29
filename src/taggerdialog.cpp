@@ -25,7 +25,9 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSplitter>
+#include <QScrollBar>
 #include <QStackedWidget>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -35,6 +37,11 @@ namespace Discogs {
 namespace {
 constexpr auto IdRole      = Qt::UserRole;
 constexpr auto KindRole    = Qt::UserRole + 1;
+//! Set once a release row's track count is queued or shown
+constexpr auto CountRole   = Qt::UserRole + 2;
+constexpr auto TracksColumn = 3;
+// Requests of the per-minute limit kept back from track counts for what the user asks for
+constexpr auto CountReserve = 15;
 constexpr auto PerPage     = 100;
 // Prolific artists have thousands of entries; versions of one master rarely pass a few hundred
 constexpr auto MaxArtistPages  = 30;
@@ -72,7 +79,9 @@ QTreeWidgetItem* releaseItem(const QJsonObject& json, Kind kind, const QString& 
                              const QString& country)
 {
     // Discogs gives "0" when the year is unknown
-    auto* item = new QTreeWidgetItem({title, year == "0"_L1 ? QString{} : year, format, label, catno, country});
+    auto* item = new QTreeWidgetItem(
+        {title, year == "0"_L1 ? QString{} : year, format, QString{}, label, catno, country});
+    item->setTextAlignment(TracksColumn, Qt::AlignRight | Qt::AlignVCenter);
     item->setData(0, IdRole, json.value("id"_L1).toInteger());
     item->setData(0, KindRole, kind);
     item->setToolTip(0, title);
@@ -237,10 +246,28 @@ QWidget* TaggerDialog::createFindPage()
     m_filterEdit = new QLineEdit(page);
     m_filterEdit->setPlaceholderText(tr("Filter releases (title, year, format, label, catalogue number, country)"));
     m_releaseTree = createTree(
-        {tr("Title"), tr("Year"), tr("Format"), tr("Label"), tr("Catalogue #"), tr("Country")}, page);
+        {tr("Title"), tr("Year"), tr("Format"), tr("Tracks"), tr("Label"), tr("Catalogue #"), tr("Country")},
+        page);
     m_releaseTree->header()->resizeSection(0, 280);
     m_releaseTree->header()->resizeSection(1, 60);
     m_releaseTree->header()->resizeSection(2, 160);
+    m_releaseTree->header()->resizeSection(TracksColumn, 55);
+    m_releaseTree->headerItem()->setToolTip(
+        TracksColumn, tr("Tracks on the release, counted as the tagger will match them. Bold when it equals the "
+                         "number of selected files."));
+
+    // Counts need a request per release, so only rows that come into view are fetched
+    m_countTimer = new QTimer(this);
+    m_countTimer->setSingleShot(true);
+    m_countTimer->setInterval(200);
+    m_countRetry = new QTimer(this);
+    m_countRetry->setSingleShot(true);
+    m_countRetry->setInterval(1000);
+    QObject::connect(m_countRetry, &QTimer::timeout, this, &TaggerDialog::fetchNextTrackCount);
+    QObject::connect(m_countTimer, &QTimer::timeout, this, &TaggerDialog::requestTrackCounts);
+    QObject::connect(m_releaseTree->verticalScrollBar(), &QScrollBar::valueChanged, m_countTimer,
+                     qOverload<>(&QTimer::start));
+    QObject::connect(m_releaseTree, &QTreeWidget::itemExpanded, m_countTimer, qOverload<>(&QTimer::start));
 
     const qint64 stored = commonReleaseId(m_tracks);
     m_idEdit            = new QLineEdit(stored > 0 ? QString::number(stored) : QString{}, page);
@@ -300,6 +327,7 @@ QWidget* TaggerDialog::createFindPage()
     QObject::connect(m_releaseTree, &QTreeWidget::itemExpanded, this, [this](QTreeWidgetItem* item) {
         if(item->data(0, KindRole).toInt() == MasterItem && item->childCount() == 1
            && item->child(0)->data(0, KindRole).toInt() == Placeholder) {
+            ++m_listLoads;
             loadVersions(item, 1);
         }
     });
@@ -421,6 +449,7 @@ void TaggerDialog::search()
 
     m_searchContext = std::make_unique<QObject>();
     m_artistContext = std::make_unique<QObject>();
+    resetTrackCounts();
     m_artistList->clear();
     m_releaseTree->clear();
     m_filterEdit->clear();
@@ -454,10 +483,12 @@ void TaggerDialog::search()
 void TaggerDialog::showArtist(qint64 artistId)
 {
     m_artistContext = std::make_unique<QObject>();
+    resetTrackCounts();
     m_releaseTree->clear();
     setStatus(tr("Loading releases…"));
 
     if(artistId != SearchHit) {
+        ++m_listLoads;
         loadArtistReleases(artistId, 1);
         return;
     }
@@ -494,6 +525,7 @@ void TaggerDialog::showArtist(qint64 artistId)
             setStatus(m_releaseTree->topLevelItemCount() > 0
                           ? QString{}
                           : tr("No matching releases. Pick an artist, or enter a release ID."));
+            m_countTimer->start();
         });
 }
 
@@ -508,6 +540,7 @@ void TaggerDialog::loadArtistReleases(qint64 artistId, int page)
         u"/artists/%1/releases"_s.arg(artistId), query, m_artistContext.get(),
         [this, artistId, page](const QJsonObject& json, const QString& error) {
             if(!error.isEmpty()) {
+                --m_listLoads;
                 setStatus(error);
                 return;
             }
@@ -535,6 +568,7 @@ void TaggerDialog::loadArtistReleases(qint64 artistId, int page)
                 loadArtistReleases(artistId, page + 1);
             }
             else {
+                --m_listLoads;
                 setStatus(pages > MaxArtistPages
                               ? tr("Showing the first %1 releases. Search for the title, or enter a release ID.")
                                     .arg(MaxArtistPages * PerPage)
@@ -569,6 +603,7 @@ void TaggerDialog::loadVersions(QTreeWidgetItem* master, int page)
     m_client->get(u"/masters/%1/versions"_s.arg(id), query, m_artistContext.get(),
                   [this, master, page](const QJsonObject& json, const QString& error) {
                       if(!error.isEmpty()) {
+                          --m_listLoads;
                           master->child(0)->setText(0, error);
                           return;
                       }
@@ -590,6 +625,9 @@ void TaggerDialog::loadVersions(QTreeWidgetItem* master, int page)
                       const int pages = json.value("pagination"_L1).toObject().value("pages"_L1).toInt();
                       if(page < std::min(pages, MaxVersionPages)) {
                           loadVersions(master, page + 1);
+                      }
+                      else {
+                          --m_listLoads;
                       }
                       applyFilter();
                   });
@@ -627,6 +665,84 @@ void TaggerDialog::applyFilter()
         }
         item->setHidden(!matches(own) && !anyChildShown);
     }
+    m_countTimer->start();
+}
+
+void TaggerDialog::resetTrackCounts()
+{
+    m_countQueue.clear();
+    m_countPending = false;
+    m_listLoads    = 0;
+}
+
+void TaggerDialog::requestTrackCounts()
+{
+    // Rebuilt each time, so rows scrolled away or filtered out since are dropped
+    for(auto* queued : std::as_const(m_countQueue)) {
+        queued->setData(0, CountRole, false);
+    }
+    m_countQueue.clear();
+
+    const QRect view = m_releaseTree->viewport()->rect();
+    const auto consider = [this, &view](QTreeWidgetItem* item) {
+        if(item->isHidden() || item->data(0, KindRole).toInt() != ReleaseItem || item->data(0, CountRole).toBool()) {
+            return;
+        }
+        if(m_releaseTree->visualItemRect(item).intersects(view)) {
+            item->setData(0, CountRole, true);
+            m_countQueue.append(item);
+        }
+    };
+    for(int i{0}; i < m_releaseTree->topLevelItemCount(); ++i) {
+        auto* item = m_releaseTree->topLevelItem(i);
+        consider(item);
+        if(item->isExpanded()) {
+            for(int c{0}; c < item->childCount(); ++c) {
+                consider(item->child(c));
+            }
+        }
+    }
+    fetchNextTrackCount();
+}
+
+void TaggerDialog::fetchNextTrackCount()
+{
+    if(m_countPending || m_countQueue.isEmpty() || m_listLoads > 0) {
+        return;
+    }
+    QTreeWidgetItem* item = m_countQueue.front();
+    // Same request as loadRelease, so picking a counted release comes from the cache
+    const QString path = u"/releases/%1"_s.arg(item->data(0, IdRole).toLongLong());
+    if(!m_client->canSpare(path, CountReserve)) {
+        m_countRetry->start();
+        return;
+    }
+    m_countQueue.removeFirst();
+    m_countPending = true;
+
+    m_client->get(path, {}, m_artistContext.get(),
+                  [this, item](const QJsonObject& json, const QString& error) {
+                      m_countPending = false;
+                      if(error.isEmpty()) {
+                          const Release release = parseRelease(
+                              json, {.skipVideo = m_config.skipVideo, .splitSubTracks = m_config.splitSubTracks});
+                          const auto count = release.tracks.size();
+                          item->setText(TracksColumn, QString::number(count));
+                          const int discs  = release.discCount;
+                          item->setToolTip(TracksColumn, discs > 1 ? tr("%1 tracks on %2 discs").arg(count).arg(discs)
+                                                                   : tr("%1 tracks").arg(count));
+                          if(count == static_cast<qsizetype>(m_tracks.size())) {
+                              QFont font = item->font(TracksColumn);
+                              font.setBold(true);
+                              item->setFont(TracksColumn, font);
+                          }
+                      }
+                      else {
+                          // Let it be tried again when it next comes into view
+                          item->setData(0, CountRole, false);
+                      }
+                      fetchNextTrackCount();
+                  });
 }
 
 void TaggerDialog::next()

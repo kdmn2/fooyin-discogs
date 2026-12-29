@@ -16,7 +16,7 @@ constexpr auto CacheKiB   = 16 * 1024;
 constexpr auto MaxRetries = 3;
 constexpr auto TimeoutMs  = 30000;
 // Discogs asks every client to identify itself
-constexpr auto UserAgent = "fooyin-discogs/0.2";
+constexpr auto UserAgent = "fooyin-discogs/0.3";
 
 bool sameOrigin(const QUrl& a, const QUrl& b)
 {
@@ -57,6 +57,23 @@ void Client::setBaseUrl(const QUrl& url)
 void Client::clearCache()
 {
     m_cache.clear();
+}
+
+bool Client::canSpare(const QString& path, int reserve) const
+{
+    QUrl url{m_baseUrl};
+    url.setPath(url.path() + path);
+    if(m_cache.contains(url)) {
+        return true;
+    }
+    if(m_busy || !m_queue.isEmpty()) {
+        return false;
+    }
+    if(m_remaining < 0) {
+        return true;
+    }
+    // The limit is a moving one-minute window, so about one request comes back each second
+    return m_remaining + static_cast<int>(m_remainingAge.elapsed() / 1000) >= reserve;
 }
 
 void Client::get(const QString& path, const QUrlQuery& query, QObject* context, JsonHandler handler)
@@ -137,6 +154,15 @@ void Client::finished(QNetworkReply* reply, Request request)
     const bool isApi          = sameOrigin(request.url, m_baseUrl);
     const QByteArray data     = reply->readAll();
     const QByteArray remaining = reply->rawHeader("X-Discogs-Ratelimit-Remaining");
+
+    if(isApi && !remaining.isEmpty()) {
+        m_remaining = remaining.toInt();
+        m_remainingAge.start();
+    }
+    if(status == 429) {
+        m_remaining = 0;
+        m_remainingAge.start();
+    }
 
     if(status == 429 && request.attempts < MaxRetries) {
         const int seconds = std::clamp(reply->rawHeader("Retry-After").toInt(), 0, 120);

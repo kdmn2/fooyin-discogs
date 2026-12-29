@@ -12,6 +12,8 @@ It shares no code with foo_discogger.
 - **Find the exact release:** searches by artist and title. Browse an artist's discography, open a master
   release to see all its versions, filter by title, year, format, label, catalogue number or country, or paste
   a release ID or discogs.com URL.
+  Each release shows its track count, in bold when it equals the number of selected files. Counts are
+  fetched for the rows on screen, at low priority, so they never hold up a search or slow the list down.
 - **Match tracks to files** by title, duration and track/disc number. Move files up or down, or leave one out.
   Handles vinyl sides (A1, B2…), multi-disc numbering (1-05, CD2-3), headings and index tracks. Video discs
   (DVD, Blu-ray) are skipped by default. A track made of named parts (e.g. "3a, 3b" or "1.1, 1.2", as in
